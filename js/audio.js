@@ -1,123 +1,282 @@
 /* ==========================================================================
-   js/audio.js — "Starlight Over 2027" Cinematic Piano & Strings Soundtrack
-   Lightweight lookahead scheduler (~12–20 active voices at a time) so playback
-   never crackles, drifts, or cuts out — even alongside fireworks on mobile.
-   Features real stereo ConvolverNode hall reverb, warm felt piano, silky
-   detuned strings, deep bass warmth, and delicate starlight celesta.
-   Starts automatically on "OPEN MY NEW YEAR SURPRISE" & loops seamlessly.
+   js/audio.js — "Golden Starlight 2027" Seamless AudioBuffer Soundtrack
+   Renders the entire 22.86-second stereo track into ONE single PCM AudioBuffer
+   (circularly wrapped hall reverb, zero clipping, mathematically seamless loop)
+   using fast phasor synthesis, pre-baked silently on load so clicking
+   "OPEN MY NEW YEAR SURPRISE" starts INSTANTLY with zero dropouts or lag!
    ========================================================================== */
 
 (function () {
   "use strict";
 
-  const NOTES = {
-    E2: 82.41,  Fs2: 92.50, Gs2: 103.83, A2: 110.00, B2: 123.47, Cs3: 138.59, Ds3: 155.56,
-    E3: 164.81, Fs3: 185.00, Gs3: 207.65, A3: 220.00, B3: 246.94,
-    Cs4: 277.18, Ds4: 311.13, E4: 329.63, Fs4: 369.99, Gs4: 415.30, A4: 440.00, B4: 493.88,
-    Cs5: 554.37, Ds5: 622.25, E5: 659.25, Fs5: 739.99, Gs5: 830.61, A5: 880.00, B5: 987.77,
-    Cs6: 1108.73, Ds6: 1244.51, E6: 1318.51
-  };
+  const MIDI_TO_HZ = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-  const BPM = 76;
-  const BEAT = 60 / BPM; // ~0.789s per beat
-  const LOOP_BEATS = 32; // 8 bars * 4 beats (~25.26s seamless loop)
-  const LOOKAHEAD_SEC = 1.6;
-  const TICK_MS = 220;
+  // Classic, joyful, deeply uplifting 8-bar C-major progression (84 BPM -> ~22.86s loop)
+  const BPM = 84;
+  const BEAT_SEC = 60 / BPM;
+  const TOTAL_BEATS = 32;
+  const DURATION_SEC = TOTAL_BEATS * BEAT_SEC;
+  const RENDER_SAMPLE_RATE = 22050; // Nyquist 11kHz: crystal warm & ultra-fast
 
-  // Clean, consonant, deeply uplifting 8-bar E major progression
-  // [beat, dur, bass, padChord, arpNotes]
-  const BARS = [
-    [0,  4, "E2",  ["B3", "Ds4", "Gs4"],       ["E3", "B3", "Ds4", "Gs4", "B4", "Gs4", "Ds4", "B3"]],
-    [4,  4, "Ds3", ["B3", "Fs4", "B4"],        ["Ds3", "B3", "Fs4", "B4", "Cs5", "B4", "Fs4", "B3"]],
-    [8,  4, "Cs3", ["Gs3", "B3", "E4"],        ["Cs3", "Gs3", "B3", "E4", "Gs4", "E4", "B3", "Gs3"]],
-    [12, 4, "A2",  ["E3", "B3", "Cs4"],        ["A2", "E3", "B3", "Cs4", "E4", "B3", "Cs4", "E4"]],
-    [16, 4, "E2",  ["B3", "E4", "Gs4"],        ["E3", "B3", "E4", "Gs4", "B4", "E5", "B4", "Gs4"]],
-    [20, 4, "Gs2", ["Ds3", "Fs3", "B3"],       ["Gs2", "Ds3", "Fs3", "B3", "Ds4", "B3", "Fs3", "Ds3"]],
-    [24, 4, "Fs2", ["Cs3", "E3", "A3"],        ["Fs2", "Cs3", "E3", "A3", "Cs4", "E4", "Cs4", "A3"]],
-    [28, 4, "B2",  ["Fs3", "B3", "Ds4"],       ["B2", "Fs3", "B3", "Ds4", "Fs4", "Ds4", "B3", "Fs3"]]
+  // [startBeat, durBeats, bassMidi, padMidis, arpMidis]
+  const CHORDS = [
+    [0,  4, 48, [60, 64, 67, 71], [60, 64, 67, 72, 67, 64, 67, 72]], // Cmaj7
+    [4,  4, 47, [59, 62, 67, 71], [59, 62, 67, 71, 67, 62, 67, 71]], // G/B
+    [8,  4, 45, [57, 60, 64, 67], [57, 60, 64, 69, 64, 60, 64, 67]], // Am7
+    [12, 4, 41, [57, 60, 64, 65], [53, 57, 60, 64, 65, 64, 60, 57]], // Fmaj7
+    [16, 4, 48, [60, 64, 67, 72], [60, 64, 67, 72, 76, 72, 67, 64]], // C
+    [20, 4, 40, [59, 62, 64, 67], [55, 59, 62, 67, 71, 67, 62, 59]], // Em7
+    [24, 4, 50, [57, 60, 62, 65], [57, 60, 62, 65, 69, 65, 62, 60]], // Dm7
+    [28, 4, 43, [59, 62, 65, 67], [55, 59, 62, 67, 69, 67, 62, 59]]  // G7sus/G
   ];
 
-  // Expressive, singable top-line melody resolving cleanly back to Bar 1
-  // [note, beatOffset, durBeats, velocity]
+  // Expressive, warm, singable piano melody [midi, beat, durBeats, velocity]
   const MELODY = [
-    // Bars 1–2
-    ["Gs4", 0.0,  1.2, 0.72], ["B4",  1.0,  0.95, 0.76], ["Ds5", 2.0,  1.8,  0.86],
-    ["Cs5", 4.0,  1.45, 0.80], ["B4",  5.5,  1.15, 0.70], ["Fs4", 6.7,  1.25, 0.66],
+    [76, 0.0,  1.2, 0.85], [79, 1.0,  1.0, 0.90], [76, 2.0,  1.8, 0.80],
+    [74, 4.0,  1.2, 0.82], [79, 5.2,  1.0, 0.86], [71, 6.3,  1.5, 0.76],
 
-    // Bars 3–4
-    ["Gs4", 8.0,  0.95, 0.72], ["B4",  9.0,  0.95, 0.78], ["E5",  10.0, 1.5,  0.88], ["Ds5", 11.5, 0.75, 0.70],
-    ["Cs5", 12.0, 1.85, 0.80], ["B4",  14.0, 1.85, 0.72],
+    [72, 8.0,  1.1, 0.80], [76, 9.1,  1.0, 0.86], [79, 10.2, 1.6, 0.90],
+    [77, 12.0, 1.2, 0.84], [76, 13.2, 1.1, 0.80], [72, 14.3, 1.6, 0.78],
 
-    // Bars 5–6 (soaring emotional lift)
-    ["Gs4", 16.0, 0.85, 0.74], ["B4",  16.9, 0.8,  0.80], ["E5",  17.7, 1.3,  0.90], ["Gs5", 19.0, 1.45, 0.92],
-    ["Fs5", 20.5, 1.35, 0.82], ["Ds5", 21.9, 1.1,  0.75], ["B4",  23.0, 1.15, 0.70],
+    [76, 16.0, 0.9, 0.86], [79, 16.9, 0.9, 0.92], [84, 17.8, 1.9, 0.96],
+    [83, 20.0, 1.1, 0.86], [79, 21.1, 1.1, 0.84], [76, 22.2, 1.6, 0.80],
 
-    // Bars 7–8 (smooth, complete, harmonious resolution leading home to E)
-    ["Cs5", 24.0, 1.35, 0.80], ["E5",  25.35, 1.15, 0.84], ["Ds5", 26.5, 1.35, 0.76],
-    ["Cs5", 28.0, 1.0,  0.76], ["B4",  29.0,  1.1,  0.74], ["A4",  30.1, 0.9,  0.68], ["Fs4", 31.0, 0.95, 0.72]
+    [77, 24.0, 1.1, 0.84], [76, 25.1, 1.0, 0.82], [74, 26.1, 1.7, 0.80],
+    [74, 28.0, 1.0, 0.80], [76, 29.0, 1.0, 0.82], [74, 30.0, 0.9, 0.78], [71, 30.9, 1.0, 0.74]
   ];
 
-  // Delicate starlight celesta notes
-  const CELESTA = [
-    ["E6", 2.0], ["B5", 6.0], ["Gs5", 10.0], ["E6", 14.0],
-    ["Gs5", 19.2], ["Ds6", 22.0], ["E6", 25.4], ["B5", 29.0]
+  // Soft twinkling music-box sparkle accents [midi, beat]
+  const SPARKLES = [
+    [84, 2.0], [79, 6.0], [88, 10.2], [84, 14.0],
+    [88, 18.0], [83, 21.5], [84, 25.5], [86, 29.5]
   ];
+
+  function addPianoNote(L, R, sampleRate, totalSamples, startSec, durSec, freq, amp, pan) {
+    const startIdx = Math.floor(startSec * sampleRate);
+    const len = Math.floor((durSec + 1.35) * sampleRate);
+    const panAngle = (pan + 1) * (Math.PI / 4);
+    const gL = Math.cos(panAngle) * amp;
+    const gR = Math.sin(panAngle) * amp;
+
+    const w1 = (2 * Math.PI * freq) / sampleRate;
+    const w2 = (2 * Math.PI * freq * 2.001) / sampleRate;
+    const w3 = (2 * Math.PI * freq * 3.002) / sampleRate;
+    const c1 = Math.cos(w1), s1 = Math.sin(w1);
+    const c2 = Math.cos(w2), s2 = Math.sin(w2);
+    const c3 = Math.cos(w3), s3 = Math.sin(w3);
+
+    const attackSamples = Math.max(1, Math.floor(0.012 * sampleRate));
+    const e1Mul = Math.exp(-(2.1 / (durSec + 0.65)) / sampleRate);
+    const e2Mul = Math.exp(-(3.8 / (durSec + 0.45)) / sampleRate);
+    const e3Mul = Math.exp(-(6.5 / (durSec + 0.35)) / sampleRate);
+
+    let x1 = 1, y1 = 0, x2 = 1, y2 = 0, x3 = 1, y3 = 0;
+    let e1 = 0.66, e2 = 0.24, e3 = 0.09;
+
+    for (let i = 0; i < len; i++) {
+      const idx = (startIdx + i) % totalSamples;
+      const att = i < attackSamples ? i / attackSamples : 1;
+      const body = (y1 * e1 + y2 * e2 + y3 * e3) * att;
+      L[idx] += body * gL;
+      R[idx] += body * gR;
+
+      let t = x1 * c1 - y1 * s1; y1 = x1 * s1 + y1 * c1; x1 = t;
+      t = x2 * c2 - y2 * s2; y2 = x2 * s2 + y2 * c2; x2 = t;
+      t = x3 * c3 - y3 * s3; y3 = x3 * s3 + y3 * c3; x3 = t;
+      e1 *= e1Mul; e2 *= e2Mul; e3 *= e3Mul;
+    }
+  }
+
+  function addStringPad(L, R, sampleRate, totalSamples, startSec, durSec, midis, amp) {
+    const startIdx = Math.floor(startSec * sampleRate);
+    const relSec = 1.4;
+    const durSamples = Math.floor(durSec * sampleRate);
+    const relSamples = Math.floor(relSec * sampleRate);
+    const attSamples = Math.floor(0.72 * sampleRate);
+    const len = durSamples + relSamples;
+    const perVoiceAmp = amp / (midis.length * 2);
+
+    midis.forEach((m, vIdx) => {
+      const baseHz = MIDI_TO_HZ(m);
+      const detune = vIdx % 2 === 0 ? 1.003 : 0.997;
+      const wL = (2 * Math.PI * baseHz * 0.9985) / sampleRate;
+      const wR = (2 * Math.PI * baseHz * 1.0015 * detune) / sampleRate;
+      const cL = Math.cos(wL), sL = Math.sin(wL);
+      const cR = Math.cos(wR), sR = Math.sin(wR);
+      const cL2 = Math.cos(wL * 2), sL2 = Math.sin(wL * 2);
+      const cR2 = Math.cos(wR * 2), sR2 = Math.sin(wR * 2);
+
+      let xL = Math.cos(vIdx * 0.7), yL = Math.sin(vIdx * 0.7);
+      let xR = xL, yR = yL;
+      let xL2 = xL, yL2 = yL, xR2 = xL, yR2 = yL;
+
+      for (let i = 0; i < len; i++) {
+        let env = 1;
+        if (i < attSamples) env = i / attSamples;
+        else if (i > durSamples) env = 1 - (i - durSamples) / relSamples;
+
+        const scale = env * env * (3 - 2 * env) * perVoiceAmp; // smoothstep envelope
+        const idx = (startIdx + i) % totalSamples;
+        L[idx] += (yL + 0.16 * yL2) * scale;
+        R[idx] += (yR + 0.16 * yR2) * scale;
+
+        let t = xL * cL - yL * sL; yL = xL * sL + yL * cL; xL = t;
+        t = xR * cR - yR * sR; yR = xR * sR + yR * cR; xR = t;
+        t = xL2 * cL2 - yL2 * sL2; yL2 = xL2 * sL2 + yL2 * cL2; xL2 = t;
+        t = xR2 * cR2 - yR2 * sR2; yR2 = xR2 * sR2 + yR2 * cR2; xR2 = t;
+      }
+    });
+  }
+
+  function addBassNote(L, R, sampleRate, totalSamples, startSec, durSec, freq, amp) {
+    const startIdx = Math.floor(startSec * sampleRate);
+    const durSamples = Math.floor(durSec * sampleRate);
+    const relSamples = Math.floor(0.65 * sampleRate);
+    const attSamples = Math.floor(0.06 * sampleRate);
+    const len = durSamples + relSamples;
+
+    const w1 = (2 * Math.PI * freq) / sampleRate;
+    const w2 = w1 * 2;
+    const c1 = Math.cos(w1), s1 = Math.sin(w1);
+    const c2 = Math.cos(w2), s2 = Math.sin(w2);
+    const eMul = Math.exp(-0.42 / sampleRate);
+
+    let x1 = 1, y1 = 0, x2 = 1, y2 = 0, dec = 1;
+    for (let i = 0; i < len; i++) {
+      let env = dec;
+      if (i < attSamples) env *= i / attSamples;
+      else if (i > durSamples) env *= 1 - (i - durSamples) / relSamples;
+
+      const s = (0.85 * y1 + 0.15 * y2) * env * amp;
+      const idx = (startIdx + i) % totalSamples;
+      L[idx] += s;
+      R[idx] += s;
+
+      let t = x1 * c1 - y1 * s1; y1 = x1 * s1 + y1 * c1; x1 = t;
+      t = x2 * c2 - y2 * s2; y2 = x2 * s2 + y2 * c2; x2 = t;
+      dec *= eMul;
+    }
+  }
+
+  function addSparkle(L, R, sampleRate, totalSamples, startSec, freq, amp, pan) {
+    const startIdx = Math.floor(startSec * sampleRate);
+    const len = Math.floor(1.8 * sampleRate);
+    const w1 = (2 * Math.PI * freq) / sampleRate;
+    const w2 = w1 * 2;
+    const c1 = Math.cos(w1), s1 = Math.sin(w1);
+    const c2 = Math.cos(w2), s2 = Math.sin(w2);
+    const e1Mul = Math.exp(-2.8 / sampleRate);
+    const e2Mul = Math.exp(-5.0 / sampleRate);
+    const panAngle = (pan + 1) * (Math.PI / 4);
+    const gL = Math.cos(panAngle) * amp;
+    const gR = Math.sin(panAngle) * amp;
+
+    let x1 = 1, y1 = 0, x2 = 1, y2 = 0, e1 = 0.78, e2 = 0.22;
+    for (let i = 0; i < len; i++) {
+      const att = i < 120 ? i / 120 : 1;
+      const s = (y1 * e1 + y2 * e2) * att;
+      const idx = (startIdx + i) % totalSamples;
+      L[idx] += s * gL;
+      R[idx] += s * gR;
+
+      let t = x1 * c1 - y1 * s1; y1 = x1 * s1 + y1 * c1; x1 = t;
+      t = x2 * c2 - y2 * s2; y2 = x2 * s2 + y2 * c2; x2 = t;
+      e1 *= e1Mul; e2 *= e2Mul;
+    }
+  }
+
+  // Circular stereo reverb so the tail wraps seamlessly into sample 0!
+  function applyCircularReverb(L, R, sampleRate) {
+    const n = L.length;
+    const outL = new Float32Array(n);
+    const outR = new Float32Array(n);
+
+    const dL1 = Math.floor(0.11 * sampleRate), dL2 = Math.floor(0.27 * sampleRate), dL3 = Math.floor(0.46 * sampleRate), dL4 = Math.floor(0.71 * sampleRate);
+    const dR1 = Math.floor(0.14 * sampleRate), dR2 = Math.floor(0.32 * sampleRate), dR3 = Math.floor(0.53 * sampleRate), dR4 = Math.floor(0.79 * sampleRate);
+
+    for (let i = 0; i < n; i++) {
+      const iL1 = (i - dL1 + n) % n, iL2 = (i - dL2 + n) % n, iL3 = (i - dL3 + n) % n, iL4 = (i - dL4 + n) % n;
+      const iR1 = (i - dR1 + n) % n, iR2 = (i - dR2 + n) % n, iR3 = (i - dR3 + n) % n, iR4 = (i - dR4 + n) % n;
+
+      const wetL =
+        0.22 * (L[iL1] + 0.35 * R[iL1]) +
+        0.18 * (L[iL2] + 0.35 * R[iL2]) +
+        0.13 * (L[iL3] + 0.35 * R[iL3]) +
+        0.08 * (L[iL4] + 0.35 * R[iL4]);
+
+      const wetR =
+        0.22 * (R[iR1] + 0.35 * L[iR1]) +
+        0.17 * (R[iR2] + 0.35 * L[iR2]) +
+        0.12 * (R[iR3] + 0.35 * L[iR3]) +
+        0.08 * (R[iR4] + 0.35 * L[iR4]);
+
+      outL[i] = Math.tanh((L[i] * 0.78 + wetL * 0.55) * 1.15);
+      outR[i] = Math.tanh((R[i] * 0.78 + wetR * 0.55) * 1.15);
+    }
+
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      const aL = outL[i] < 0 ? -outL[i] : outL[i];
+      const aR = outR[i] < 0 ? -outR[i] : outR[i];
+      if (aL > peak) peak = aL;
+      if (aR > peak) peak = aR;
+    }
+
+    const norm = peak > 0.001 ? 0.82 / peak : 1;
+    for (let i = 0; i < n; i++) {
+      L[i] = outL[i] * norm;
+      R[i] = outR[i] * norm;
+    }
+  }
+
+  function renderTrackChannels(sampleRate = RENDER_SAMPLE_RATE) {
+    const totalSamples = Math.floor(DURATION_SEC * sampleRate);
+    const L = new Float32Array(totalSamples);
+    const R = new Float32Array(totalSamples);
+
+    CHORDS.forEach(([beat, dur, bassMidi, padMidis, arpMidis]) => {
+      const startSec = beat * BEAT_SEC;
+      const durSec = dur * BEAT_SEC;
+
+      addBassNote(L, R, sampleRate, totalSamples, startSec, durSec, MIDI_TO_HZ(bassMidi), 0.25);
+      addStringPad(L, R, sampleRate, totalSamples, startSec, durSec, padMidis, 0.22);
+
+      const stepSec = durSec / arpMidis.length;
+      arpMidis.forEach((m, idx) => {
+        const pan = -0.38 + (idx / arpMidis.length) * 0.76;
+        const amp = idx === 0 ? 0.14 : (idx === 4 ? 0.12 : 0.095);
+        addPianoNote(L, R, sampleRate, totalSamples, startSec + idx * stepSec, stepSec * 1.8, MIDI_TO_HZ(m), amp, pan);
+      });
+    });
+
+    MELODY.forEach(([midi, beat, dur, vel], idx) => {
+      const pan = 0.06 + Math.sin(idx * 0.75) * 0.14;
+      addPianoNote(L, R, sampleRate, totalSamples, beat * BEAT_SEC, dur * BEAT_SEC, MIDI_TO_HZ(midi), vel * 0.24, pan);
+    });
+
+    SPARKLES.forEach(([midi, beat], idx) => {
+      addSparkle(L, R, sampleRate, totalSamples, beat * BEAT_SEC, MIDI_TO_HZ(midi), 0.065, idx % 2 === 0 ? -0.45 : 0.45);
+    });
+
+    applyCircularReverb(L, R, sampleRate);
+    return { L, R, sampleRate, totalSamples };
+  }
 
   class CelebrationAudio {
     constructor() {
       this.ctx = null;
       this.masterGain = null;
-      this.dryBus = null;
-      this.reverbNode = null;
+      this.preRendered = null;
+      this.audioBuffer = null;
+      this.source = null;
       this.isPlaying = false;
-      this.schedulerTimer = null;
-      this.events = [];
-      this.nextEventIndex = 0;
-      this.loopStartTime = 0;
     }
 
-    buildEventTimeline() {
-      const list = [];
-
-      BARS.forEach(([beat, dur, bassNote, padNotes, arpNotes]) => {
-        list.push({ beat, type: "bass", note: bassNote, dur });
-        list.push({ beat, type: "pad", notes: padNotes, dur });
-
-        const step = dur / arpNotes.length;
-        arpNotes.forEach((name, idx) => {
-          list.push({
-            beat: beat + idx * step,
-            type: "arp",
-            note: name,
-            dur: step * 2.1,
-            vel: idx === 0 ? 0.44 : (idx === 4 ? 0.38 : 0.30),
-            pan: -0.3 + (idx / arpNotes.length) * 0.6
-          });
-        });
-      });
-
-      MELODY.forEach(([name, beat, dur, vel], idx) => {
-        list.push({
-          beat,
-          type: "melody",
-          note: name,
-          dur,
-          vel,
-          pan: 0.06 + Math.sin(idx * 0.7) * 0.12
-        });
-      });
-
-      CELESTA.forEach(([name, beat], idx) => {
-        list.push({
-          beat,
-          type: "celesta",
-          note: name,
-          pan: idx % 2 === 0 ? -0.4 : 0.4
-        });
-      });
-
-      list.sort((a, b) => a.beat - b.beat);
-      return list;
+    preBake() {
+      if (!this.preRendered) {
+        this.preRendered = renderTrackChannels(RENDER_SAMPLE_RATE);
+      }
+      return this.preRendered;
     }
 
     ensureContext() {
@@ -126,253 +285,72 @@
       if (!AudioCtx) return null;
 
       this.ctx = new AudioCtx();
-
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -16;
-      comp.knee.value = 18;
-      comp.ratio.value = 2.8;
-      comp.attack.value = 0.025;
-      comp.release.value = 0.25;
-
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-
-      const masterShelf = this.ctx.createBiquadFilter();
-      masterShelf.type = "highshelf";
-      masterShelf.frequency.value = 4200;
-      masterShelf.gain.value = -3.0;
-
-      // Lush yet CPU-friendly stereo concert-hall impulse response (2.2s)
-      this.reverbNode = this.ctx.createConvolver();
-      this.reverbNode.buffer = this.createHallImpulse(2.2, 2.5);
-
-      const reverbFilter = this.ctx.createBiquadFilter();
-      reverbFilter.type = "lowpass";
-      reverbFilter.frequency.value = 3000;
-
-      const reverbGain = this.ctx.createGain();
-      reverbGain.gain.value = 0.42;
-
-      this.reverbNode.connect(reverbFilter);
-      reverbFilter.connect(reverbGain);
-      reverbGain.connect(masterShelf);
-
-      masterShelf.connect(comp);
-      comp.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
-
-      this.dryBus = masterShelf;
-      this.events = this.buildEventTimeline();
       return this.ctx;
     }
 
-    createHallImpulse(durationSec, decay) {
-      const rate = this.ctx.sampleRate;
-      const length = Math.floor(rate * durationSec);
-      const impulse = this.ctx.createBuffer(2, length, rate);
+    ensureBuffer() {
+      if (this.audioBuffer || !this.ctx) return this.audioBuffer;
+      const rendered = this.preBake();
+      const buf = this.ctx.createBuffer(2, rendered.totalSamples, rendered.sampleRate);
+      buf.getChannelData(0).set(rendered.L);
+      buf.getChannelData(1).set(rendered.R);
+      this.audioBuffer = buf;
+      return buf;
+    }
 
-      for (let ch = 0; ch < 2; ch++) {
-        const data = impulse.getChannelData(ch);
-        let lp = 0;
-        for (let i = 0; i < length; i++) {
-          const t = i / length;
-          const env = Math.min(1, i / (rate * 0.015)) * Math.pow(1 - t, decay);
-          const white = Math.random() * 2 - 1;
-          lp = lp * 0.56 + white * 0.44;
-          data[i] = lp * env;
+    async start() {
+      if (this.isPlaying) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      if (ctx.state === "suspended") {
+        try {
+          await ctx.resume();
+        } catch (e) {
+          return;
         }
       }
-      return impulse;
-    }
 
-    connectStereo(node, panValue, dryLevel, wetLevel) {
-      let target = node;
-      if (this.ctx.createStereoPanner) {
-        const panner = this.ctx.createStereoPanner();
-        panner.pan.value = panValue;
-        node.connect(panner);
-        target = panner;
+      const buffer = this.ensureBuffer();
+      if (!buffer) return;
+
+      if (this.source) {
+        try { this.source.stop(); } catch (e) {}
       }
-      const d = this.ctx.createGain();
-      d.gain.value = dryLevel;
-      const w = this.ctx.createGain();
-      w.gain.value = wetLevel;
-      target.connect(d);
-      target.connect(w);
-      d.connect(this.dryBus);
-      w.connect(this.reverbNode);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.loopStart = 0;
+      src.loopEnd = buffer.duration;
+      src.connect(this.masterGain);
+
+      const now = ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(0.0001, now);
+      this.masterGain.gain.linearRampToValueAtTime(0.9, now + 0.3);
+
+      src.start(now);
+      this.source = src;
+      this.isPlaying = true;
     }
 
-    // Warm, silky 2-voice felt piano (light CPU, rich tone)
-    playPiano(freq, startTime, duration, velocity = 0.75, pan = 0) {
-      if (!this.ctx || !this.dryBus) return;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(Math.min(3400, freq * (2.4 + velocity * 2.6)), startTime);
-      filter.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.5), startTime + duration + 0.75);
-      filter.Q.value = 0.55;
-
-      const osc1 = this.ctx.createOscillator();
-      const osc2 = this.ctx.createOscillator();
-      const g2 = this.ctx.createGain();
-      const env = this.ctx.createGain();
-
-      osc1.type = "triangle";
-      osc1.frequency.setValueAtTime(freq, startTime);
-
-      osc2.type = "sine";
-      osc2.frequency.setValueAtTime(freq * 2, startTime);
-      osc2.detune.value = 1.2;
-      g2.gain.setValueAtTime(0.26, startTime);
-      g2.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.min(duration * 0.9, 1.35));
-
-      const rel = duration + 0.95;
-      const peak = velocity * 0.24;
-      env.gain.setValueAtTime(0.0001, startTime);
-      env.gain.linearRampToValueAtTime(peak, startTime + 0.015);
-      env.gain.exponentialRampToValueAtTime(peak * 0.44, startTime + 0.24);
-      env.gain.exponentialRampToValueAtTime(0.0001, startTime + rel);
-
-      osc1.connect(filter);
-      osc2.connect(g2);
-      g2.connect(filter);
-      filter.connect(env);
-
-      this.connectStereo(env, pan, 0.85, 0.58);
-
-      osc1.start(startTime);
-      osc2.start(startTime);
-      osc1.stop(startTime + rel + 0.06);
-      osc2.stop(startTime + rel + 0.06);
-    }
-
-    // Lush 2-voice detuned string ensemble pad per chord
-    playStringPad(noteNames, startTime, duration) {
-      if (!this.ctx || !this.dryBus) return;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(780, startTime);
-      filter.frequency.linearRampToValueAtTime(1320, startTime + duration * 0.48);
-      filter.frequency.linearRampToValueAtTime(800, startTime + duration + 0.85);
-      filter.Q.value = 0.5;
-
-      const env = this.ctx.createGain();
-      env.gain.setValueAtTime(0.0001, startTime);
-      env.gain.linearRampToValueAtTime(0.11, startTime + 0.7);
-      env.gain.setValueAtTime(0.10, startTime + Math.max(0.85, duration - 0.5));
-      env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.95);
-
-      noteNames.forEach((name, idx) => {
-        const freq = NOTES[name];
-        if (!freq) return;
-
-        [-5.5, 5.5].forEach((cents) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, startTime);
-          osc.detune.value = cents + (idx % 2 === 0 ? 1 : -1);
-          g.gain.value = 0.28;
-
-          osc.connect(g);
-          g.connect(filter);
-          osc.start(startTime);
-          osc.stop(startTime + duration + 1.05);
-        });
-      });
-
-      filter.connect(env);
-      this.connectStereo(env, 0, 0.54, 0.82);
-    }
-
-    playBass(freq, startTime, duration) {
-      if (!this.ctx || !this.dryBus) return;
-
-      const osc = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const env = this.ctx.createGain();
-
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, startTime);
-
-      filter.type = "lowpass";
-      filter.frequency.value = 300;
-
-      env.gain.setValueAtTime(0.0001, startTime);
-      env.gain.linearRampToValueAtTime(0.24, startTime + 0.08);
-      env.gain.exponentialRampToValueAtTime(0.12, startTime + duration * 0.65);
-      env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration + 0.55);
-
-      osc.connect(filter);
-      filter.connect(env);
-      this.connectStereo(env, 0, 0.92, 0.20);
-
-      osc.start(startTime);
-      osc.stop(startTime + duration + 0.62);
-    }
-
-    playCelesta(freq, startTime, pan = 0) {
-      if (!this.ctx || !this.dryBus) return;
-
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, startTime);
-
-      env.gain.setValueAtTime(0.0001, startTime);
-      env.gain.linearRampToValueAtTime(0.072, startTime + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, startTime + 1.9);
-
-      osc.connect(env);
-      this.connectStereo(env, pan, 0.48, 0.88);
-
-      osc.start(startTime);
-      osc.stop(startTime + 2.0);
-    }
-
-    dispatchEvent(ev, when) {
-      if (ev.type === "bass" && NOTES[ev.note]) {
-        this.playBass(NOTES[ev.note], when, ev.dur * BEAT);
-      } else if (ev.type === "pad") {
-        this.playStringPad(ev.notes, when, ev.dur * BEAT);
-      } else if ((ev.type === "arp" || ev.type === "melody") && NOTES[ev.note]) {
-        this.playPiano(NOTES[ev.note], when, ev.dur * BEAT, ev.vel, ev.pan);
-      } else if (ev.type === "celesta" && NOTES[ev.note]) {
-        this.playCelesta(NOTES[ev.note], when, ev.pan);
-      }
-    }
-
-    // Rock-solid lookahead tick: only schedules notes inside the next 1.6s window
-    schedulerTick() {
-      if (!this.isPlaying || !this.ctx) return;
-
+    stop() {
+      this.isPlaying = false;
+      if (!this.ctx || !this.masterGain) return;
       const now = this.ctx.currentTime;
-      const horizon = now + LOOKAHEAD_SEC;
-
-      // Guard against browser throttling after long tab sleep
-      const currentEventTime = this.loopStartTime + this.events[this.nextEventIndex].beat * BEAT;
-      if (currentEventTime < now - 0.5) {
-        this.loopStartTime = now + 0.06;
-        this.nextEventIndex = 0;
-      }
-
-      while (true) {
-        const ev = this.events[this.nextEventIndex];
-        const evTime = this.loopStartTime + ev.beat * BEAT;
-        if (evTime > horizon) break;
-
-        if (evTime >= now - 0.05) {
-          this.dispatchEvent(ev, Math.max(evTime, now + 0.01));
-        }
-
-        this.nextEventIndex += 1;
-        if (this.nextEventIndex >= this.events.length) {
-          this.nextEventIndex = 0;
-          this.loopStartTime += LOOP_BEATS * BEAT;
-        }
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+      this.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      if (this.source) {
+        const old = this.source;
+        this.source = null;
+        setTimeout(() => {
+          try { old.stop(); } catch (e) {}
+        }, 360);
       }
     }
 
@@ -385,53 +363,33 @@
       return this.isPlaying;
     }
 
-    async start() {
-      if (this.isPlaying) return;
-      const ctx = this.ensureContext();
-      if (!ctx) return;
-
-      if (ctx.state === "suspended") {
-        try {
-          await ctx.resume();
-        } catch (err) {
-          return;
-        }
-      }
-
-      this.isPlaying = true;
-      const now = ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
-      this.masterGain.gain.linearRampToValueAtTime(0.88, now + 0.55);
-
-      this.loopStartTime = now + 0.08;
-      this.nextEventIndex = 0;
-
-      this.schedulerTick();
-      clearInterval(this.schedulerTimer);
-      this.schedulerTimer = setInterval(() => this.schedulerTick(), TICK_MS);
-    }
-
-    stop() {
-      this.isPlaying = false;
-      clearInterval(this.schedulerTimer);
-      this.schedulerTimer = null;
-      if (!this.ctx || !this.masterGain) return;
-
-      const now = this.ctx.currentTime;
-      this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
-      this.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-    }
-
     playChime() {
       if (!this.isPlaying || !this.ctx || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
-      [NOTES.B4, NOTES.Ds5, NOTES.Gs5, NOTES.B5].forEach((freq, i) => {
-        this.playCelesta(freq, now + i * 0.08, -0.3 + i * 0.2);
+      [72, 76, 79, 84].forEach((midi, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(MIDI_TO_HZ(midi), now + i * 0.065);
+        g.gain.setValueAtTime(0.0001, now + i * 0.065);
+        g.gain.linearRampToValueAtTime(0.07, now + i * 0.065 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.065 + 0.85);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now + i * 0.065);
+        osc.stop(now + i * 0.065 + 0.9);
       });
     }
   }
 
-  window.CelebrationAudio = new CelebrationAudio();
+  const instance = new CelebrationAudio();
+  window.CelebrationAudio = instance;
+  window.__renderTrackChannels = renderTrackChannels;
+
+  // Pre-bake silently while visitor views the Welcome screen so playback starts in 0ms!
+  if (typeof window.setTimeout === "function") {
+    window.setTimeout(() => {
+      try { instance.preBake(); } catch (e) {}
+    }, 120);
+  }
 })();
