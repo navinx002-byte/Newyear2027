@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050814" />
+  <title>Happy New Year 2027 ✨ A Special Celebration</title>
+  <meta
+    name="description"
+    content="A special interactive Happy New Year 2027 digital greeting card filled with fireworks, golden wishes, balloons, and surprises."
+  />
+
+  <!-- Open Graph / Social Share Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Happy New Year 2027 ✨ Open Your Surprise" />
+  <meta
+    property="og:description"
+    content="Goodbye 2026, Welcome 2027! Tap to unlock fireworks, heartfelt wishes, golden balloons, and a secret gift."
+  />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Happy New Year 2027 ✨" />
+  <meta
+    name="twitter:description"
+    content="A special digital New Year 2027 celebration card made to spread happiness."
+  />
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+
+  <!-- Free Google Fonts with elegant system fallbacks -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Great+Vibes&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="welcome-active">
+  <!-- Skip link for keyboard accessibility -->
+  <a href="#main-celebration" class="skip-link">Skip to celebration</a>
+
+  <!-- Ambient deep midnight sky layers -->
+  <div class="sky-backdrop" aria-hidden="true">
+    <div class="aurora aurora-gold"></div>
+    <div class="aurora aurora-navy"></div>
+    <div class="aurora aurora-violet"></div>
+    <div class="bokeh-field">
+      <span class="bokeh bokeh-1"></span>
+      <span class="bokeh bokeh-2"></span>
+      <span class="bokeh bokeh-3"></span>
+      <span class="bokeh bokeh-4"></span>
+      <span class="bokeh bokeh-5"></span>
+      <span class="bokeh bokeh-6"></span>
+    </div>
+  </div>
+
+  <!-- Background starfield & ambient sparkles canvas -->
+  <canvas id="stars-canvas" aria-hidden="true"></canvas>
+
+  <!-- Main fireworks, confetti & ribbons celebration canvas -->
+  <canvas id="celebration-canvas" aria-hidden="true"></canvas>
+
+  <!-- Dynamic balloons, floating hearts & stars layer -->
+  <div id="balloon-layer" aria-hidden="true"></div>
+  <div id="ambient-float-layer" aria-hidden="true"></div>
+
+  <!-- Cinematic flash overlay for the grand reveal -->
+  <div id="reveal-flash" class="reveal-flash" aria-hidden="true"></div>
+
+  <!-- =========================================================
+       SCREEN 1: WELCOME SURPRISE
+       ========================================================= -->
+  <section
+    id="welcome-screen"
+    class="welcome-screen"
+    aria-label="Welcome surprise for New Year 2027"
+  >
+    <!-- Delicate golden invitation frame corners -->
+    <div class="card-frame" aria-hidden="true">
+      <span class="frame-corner corner-tl"></span>
+      <span class="frame-corner corner-tr"></span>
+      <span class="frame-corner corner-bl"></span>
+      <span class="frame-corner corner-br"></span>
+    </div>
+
+    <!-- Ambient welcome balloons (gold & midnight sapphire) -->
+    <div class="welcome-balloons" aria-hidden="true">
+      <div class="welcome-balloon wb-gold wb-1">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+      <div class="welcome-balloon wb-navy wb-2">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+      <div class="welcome-balloon wb-champagne wb-3">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+      <div class="welcome-balloon wb-navy wb-4">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+      <div class="welcome-balloon wb-gold wb-5">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+      <div class="welcome-balloon wb-violet wb-6">
+        <span class="balloon-body"><span class="balloon-gloss"></span></span>
+        <span class="balloon-knot"></span>
+        <span class="balloon-string"></span>
+      </div>
+    </div>
+
+    <div class="welcome-content">
+      <p class="welcome-eyebrow">
+        <span class="twinkle-dot" aria-hidden="true"></span>
+        <span>A Special Celebration Awaits You</span>
+        <span class="twinkle-dot" aria-hidden="true"></span>
+      </p>
+
+      <div class="ornament-divider ornament-compact" aria-hidden="true">
+        <span class="orn-line"></span>
+        <svg class="orn-star" viewBox="0 0 24 24" width="18" height="18">
+          <path d="M12 1 L14.4 9.6 L23 12 L14.4 14.4 L12 23 L9.6 14.4 L1 12 L9.6 9.6 Z" fill="currentColor" />
+        </svg>
+        <span class="orn-line"></span>
+      </div>
+
+      <h1 class="welcome-heading">
+        <span class="welcome-subline">Goodbye 2026,</span>
+        <span class="welcome-mainline">
+          <span class="welcome-word">Welcome</span>
+          <span class="welcome-year-wrap">
+            <span class="gold-year-3d welcome-year" data-text="2027">2027<span class="excl">!</span></span>
+            <span class="year-spark spark-a" aria-hidden="true">✦</span>
+            <span class="year-spark spark-b" aria-hidden="true">✧</span>
+            <span class="year-spark spark-c" aria-hidden="true">✦</span>
+          </span>
+        </span>
+      </h1>
+
+      <p class="welcome-invite-note">
+        Someone sent you a glowing New Year surprise filled with fireworks, wishes &amp; magic.
+      </p>
+
+      <div class="welcome-cta-wrap">
+        <button id="open-surprise-btn" type="button" class="surprise-cta-btn">
+          <span class="cta-glow-ring" aria-hidden="true"></span>
+          <span class="cta-shimmer" aria-hidden="true"></span>
+          <span class="cta-text">OPEN MY NEW YEAR SURPRISE ✨</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 2: MAIN CELEBRATION EXPERIENCE
+       ========================================================= -->
+  <main id="main-celebration" class="main-celebration" hidden>
+    <!-- Grand New Year Reveal Hero -->
+    <section class="hero-celebration" aria-labelledby="grand-title">
+      <div class="hero-inner">
+        <p class="hero-kicker reveal-stagger" style="--delay: 0.15s">
+          <span aria-hidden="true">✦</span>
+          <span>Cheers to a Magical New Chapter</span>
+          <span aria-hidden="true">✦</span>
+        </p>
+
+        <h2 id="grand-title" class="grand-heading reveal-stagger" style="--delay: 0.35s" tabindex="-1">
+          <span class="grand-top" data-text="HAPPY">HAPPY</span>
+          <span class="grand-mid" data-text="NEW YEAR">NEW YEAR</span>
+          <span class="grand-year-wrap">
+            <span class="gold-year-3d grand-year" data-text="2027">2027</span>
+            <span class="hero-year-halo" aria-hidden="true"></span>
+            <span class="year-glint glint-1" aria-hidden="true">✦</span>
+            <span class="year-glint glint-2" aria-hidden="true">✧</span>
+            <span class="year-glint glint-3" aria-hidden="true">✦</span>
+            <span class="year-glint glint-4" aria-hidden="true">✧</span>
+          </span>
+        </h2>
+
+        <div class="ornament-divider reveal-stagger" style="--delay: 0.55s" aria-hidden="true">
+          <span class="orn-line"></span>
+          <span class="orn-diamond">◆</span>
+          <svg class="orn-star" viewBox="0 0 24 24" width="22" height="22">
+            <path d="M12 1 L14.4 9.6 L23 12 L14.4 14.4 L12 23 L9.6 14.4 L1 12 L9.6 9.6 Z" fill="currentColor" />
+          </svg>
+          <span class="orn-diamond">◆</span>
+          <span class="orn-line"></span>
+        </div>
+
+        <p class="hero-caption reveal-stagger" style="--delay: 0.72s">
+          Let the skies light up for everything wonderful waiting ahead of you.
+        </p>
+
+        <a href="#wishes" class="scroll-cue reveal-stagger" style="--delay: 0.95s">
+          <span>Read your New Year wishes</span>
+          <span class="scroll-arrow" aria-hidden="true">↓</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Special New Year Wishes Section -->
+    <section id="wishes" class="section wishes-section" aria-labelledby="wishes-heading">
+      <div class="container">
+        <article class="greeting-card scroll-reveal">
+          <span class="card-corner corner-tl" aria-hidden="true"></span>
+          <span class="card-corner corner-tr" aria-hidden="true"></span>
+          <span class="card-corner corner-bl" aria-hidden="true"></span>
+          <span class="card-corner corner-br" aria-hidden="true"></span>
+
+          <p class="section-script-label">Special New Year Wishes</p>
+          <h2 id="wishes-heading" class="section-title">From the Heart, for 2027</h2>
+
+          <div class="ornament-divider ornament-card" aria-hidden="true">
+            <span class="orn-line"></span>
+            <svg class="orn-star" viewBox="0 0 24 24" width="18" height="18">
+              <path d="M12 1 L14.4 9.6 L23 12 L14.4 14.4 L12 23 L9.6 14.4 L1 12 L9.6 9.6 Z" fill="currentColor" />
+            </svg>
+            <span class="orn-line"></span>
+          </div>
+
+          <div class="wishes-body">
+            <p class="wish-paragraph wish-fade" style="--p-delay: 0.1s">
+              May this New Year bring you endless happiness, beautiful memories, new opportunities, good health, success and countless reasons to smile.
+            </p>
+            <p class="wish-paragraph wish-fade wish-highlight" style="--p-delay: 0.3s">
+              Forget the worries of yesterday. Welcome the dreams of tomorrow.
+            </p>
+            <p class="wish-paragraph wish-fade wish-finale" style="--p-delay: 0.5s">
+              May 2027 be your most beautiful chapter yet!
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Special Interactive Surprises Section -->
+    <section id="surprises" class="section surprises-section" aria-labelledby="surprises-heading">
+      <div class="container">
+        <div class="section-header scroll-reveal">
+          <p class="section-script-label">A Little Extra Magic</p>
+          <h2 id="surprises-heading" class="section-title">A Special Surprise for You</h2>
+          <p class="section-subtitle">
+            Tap the glowing golden gift box below to unwrap your hidden New Year message.
+          </p>
+        </div>
+
+        <!-- Animated Golden Gift Box Centerpiece -->
+        <div class="gift-showcase scroll-reveal">
+          <div class="gift-card">
+            <span class="card-corner corner-tl" aria-hidden="true"></span>
+            <span class="card-corner corner-tr" aria-hidden="true"></span>
+            <span class="card-corner corner-bl" aria-hidden="true"></span>
+            <span class="card-corner corner-br" aria-hidden="true"></span>
+
+            <div class="gift-stage">
+              <div class="gift-aura" aria-hidden="true"></div>
+              <div class="gift-rays" aria-hidden="true"></div>
+
+              <button
+                id="gift-box-btn"
+                type="button"
+                class="gift-box"
+                aria-expanded="false"
+                aria-controls="gift-message-panel"
+                aria-label="Open the golden gift box to reveal a secret New Year message"
+              >
+                <span class="gift-sparkles" aria-hidden="true">
+                  <span class="gs gs-1">✦</span>
+                  <span class="gs gs-2">✧</span>
+                  <span class="gs gs-3">✦</span>
+                  <span class="gs gs-4">♥</span>
+                  <span class="gs gs-5">✦</span>
+                  <span class="gs gs-6">✧</span>
+                </span>
+
+                <!-- Lid with bow -->
+                <span class="gift-lid" aria-hidden="true">
+                  <span class="gift-bow">
+                    <span class="bow-loop bow-left"></span>
+                    <span class="bow-loop bow-right"></span>
+                    <span class="bow-knot"></span>
+                    <span class="bow-tail tail-left"></span>
+                    <span class="bow-tail tail-right"></span>
+                  </span>
+                  <span class="gift-lid-band"></span>
+                </span>
+
+                <!-- Box base -->
+                <span class="gift-base" aria-hidden="true">
+                  <span class="gift-ribbon-v"></span>
+                  <span class="gift-ribbon-h"></span>
+                  <span class="gift-base-shine"></span>
+                </span>
+              </button>
+            </div>
+
+            <div class="gift-copy">
+              <p class="gift-badge">Secret Surprise Inside</p>
+              <h3 class="gift-title">Your Golden New Year Gift</h3>
+              <p id="gift-prompt" class="gift-prompt">
+                Click or tap the glowing golden gift box to unwrap your hidden message!
+              </p>
+
+              <div
+                id="gift-message-panel"
+                class="gift-message-panel"
+                aria-live="polite"
+                aria-hidden="true"
+              >
+                <p class="gift-secret-script">Just for you…</p>
+                <p class="gift-secret-text">
+                  “May 2027 be the year you rise above every challenge, turn your dreams into reality, and discover the strength you never knew you had.
+                </p>
+                <p class="gift-secret-text">
+                  May success follow your hard work, happiness fill your days, and every new beginning bring you closer to the life you deserve.”
+                </p>
+                <p class="gift-secret-sign">Happy New Year 2027! ✨❤️</p>
+              </div>
+
+              <button id="gift-action-btn" type="button" class="gold-action-btn gift-btn">
+                <span aria-hidden="true">🎁</span>
+                <span id="gift-action-label">Open Gift Box</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Beautiful Final Section -->
+    <section class="section final-section" aria-labelledby="final-heading">
+      <div class="container">
+        <div class="final-card scroll-reveal">
+          <div class="final-glow" aria-hidden="true"></div>
+          <div class="ornament-divider" aria-hidden="true">
+            <span class="orn-line"></span>
+            <svg class="orn-star" viewBox="0 0 24 24" width="24" height="24">
+              <path d="M12 1 L14.4 9.6 L23 12 L14.4 14.4 L12 23 L9.6 14.4 L1 12 L9.6 9.6 Z" fill="currentColor" />
+            </svg>
+            <span class="orn-line"></span>
+          </div>
+
+          <h2 id="final-heading" class="final-heading">
+            New Year, New Dreams,<br />
+            <span class="final-heading-gold">New Beginnings!</span>
+          </h2>
+
+          <p class="final-message">
+            Sending you lots of happiness and positive vibes throughout 2027.
+          </p>
+
+          <p class="final-signature">
+            With love <span class="pulse-heart" aria-label="heart">❤️</span>
+          </p>
+
+          <button id="final-toast-btn" type="button" class="outline-gold-btn final-cheer-btn">
+            <span aria-hidden="true">🥂</span>
+            <span>Cheers to 2027!</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Golden Footer -->
+    <footer class="site-footer">
+      <div class="footer-rule" aria-hidden="true"></div>
+      <p class="footer-text">Made with NAVIN to spread happiness</p>
+      <p class="footer-year">✦ 2027 ✦</p>
+    </footer>
+  </main>
+
+  <!-- Subtle toast notification for interactions -->
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="js/audio.js" defer></script>
+  <script src="js/particles.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>
